@@ -168,11 +168,10 @@ A trajectory classification for each model: **growing**, **stable**, or **declin
 - **Developers/researchers selecting models:** a way to use identified signals as an informed filter when evaluating unfamiliar models, rather than manually reviewing thousands of undocumented options.
 - **Platform-level insight:** findings could inform how platforms like Hugging Face design onboarding/upload flows (e.g., prompting for more complete documentation) if certain factors are shown to matter strongly.
 
-## 19. Current Status / Next Steps
+## 19. Current Status (Fully Completed)
 
-- Dataset downloaded, explored, and filtered to the final working scope (28,276 rows) — complete.
-- Literature review conducted via Elicit; key related papers identified and reviewed — complete.
-- Next: build the growth/adoption trajectory label by joining the filtered dataset against the weekly snapshot dataset (`hfmlsoc/hub_weekly_snapshots`) using model `id` as the join key.
-- Then: feature engineering (parsing `tags`/`cardData`/`baseModels`, encoding categorical variables, computing documentation-completeness scores).
-- Then: train/test split by time, train baseline and comparison models, evaluate, run SHAP analysis.
-- Then: write up findings, with explicit comparison against the related work identified above.
+- Dataset downloaded, explored, and filtered to the final working scope (20,278 rows) — Complete.
+- Trajectory labels (Day 30 vs Day 90 downloads/likes) matched across 44 weekly snapshots — Complete (19,578 models retained).
+- Feature engineering completed (47 features engineered including Day 30 downloads & likes, GGUF flags, arXiv links, model merges, alignment tags, and top 20 author reputation) — Complete.
+- Model training & evaluation (time-based train/test split, Logistic Regression baseline 58.9%, XGBoost 59.04% vs 50.8% majority baseline) — Complete.
+- Explainability & Interpretability (SHAP feature importance analysis, 3D PCA decision-space visualizer, and Gemini LLM real-time explainer) — Complete.

@@ -2,4 +2,9 @@ venv/
 __pycache__/
 *.parquet
 *.png
+*.html
+*.txt
 .DS_Store
+
+# Environment Variables
+.env

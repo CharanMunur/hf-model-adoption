@@ -15,9 +15,9 @@ df['createdAt'] = pd.to_datetime(df['createdAt'], format='ISO8601', utc=True).dt
 df['target_30'] = df['createdAt'] + pd.Timedelta(days=30)
 df['target_90'] = df['createdAt'] + pd.Timedelta(days=90)
 
-# Initialize dictionaries to track the closest snapshot match for day-30 and day-90 downloads
-best_30 = {m_id: (float('inf'), None) for m_id in df['id']}
-best_90 = {m_id: (float('inf'), None) for m_id in df['id']}
+# Initialize dictionaries to track the closest snapshot match for day-30 and day-90 downloads/likes
+best_30 = {m_id: (float('inf'), None, None) for m_id in df['id']}
+best_90 = {m_id: (float('inf'), None, None) for m_id in df['id']}
 
 # Create fast lookup dictionaries for target dates
 target_30_dict = df.set_index('id')['target_30'].to_dict()
@@ -50,8 +50,8 @@ print(f"Found {len(parquet_files)} relevant snapshot files (skipping 2024 and la
 for snapshot_date, file_path in parquet_files:
     print(f"Processing snapshot: {snapshot_date.date()}")
     try:
-        # Load only the 'id' and 'downloads' columns directly from the remote Hugging Face file
-        snap_df = pd.read_parquet(f"hf://datasets/hfmlsoc/hub_weekly_snapshots/{file_path}", columns=['id', 'downloads'])
+        # Load 'id', 'downloads', and 'likes' columns directly from the remote Hugging Face file
+        snap_df = pd.read_parquet(f"hf://datasets/hfmlsoc/hub_weekly_snapshots/{file_path}", columns=['id', 'downloads', 'likes'])
         # Filter down to only the models we care about
         snap_df = snap_df[snap_df['id'].isin(valid_ids)]
         
@@ -59,18 +59,19 @@ for snapshot_date, file_path in parquet_files:
         for _, row in snap_df.iterrows():
             m_id = row['id']
             downloads = row['downloads']
+            likes = row.get('likes', 0) # Safely get likes, defaulting to 0 if missing
             
             # Check Day 30 proximity
             t30 = target_30_dict[m_id]
             diff_30 = abs((snapshot_date - t30).days)
             if diff_30 < best_30[m_id][0]:
-                best_30[m_id] = (diff_30, downloads) # Update if this snapshot is closer
+                best_30[m_id] = (diff_30, downloads, likes) # Update if this snapshot is closer
                 
             # Check Day 90 proximity
             t90 = target_90_dict[m_id]
             diff_90 = abs((snapshot_date - t90).days)
             if diff_90 < best_90[m_id][0]:
-                best_90[m_id] = (diff_90, downloads) # Update if this snapshot is closer
+                best_90[m_id] = (diff_90, downloads, likes) # Update if this snapshot is closer
                 
         # Delete the snapshot dataframe from memory and run garbage collection
         del snap_df
@@ -80,12 +81,14 @@ for snapshot_date, file_path in parquet_files:
         print(f"Failed to process {file_path}: {e}")
 
 print("\n3. Finished processing all snapshots. Joining data back to main dataset...")
-# Map the best found download values back to our main dataframe
+# Map the best found download and like values back to our main dataframe
 df['downloads_day30'] = df['id'].map(lambda x: best_30[x][1])
 df['downloads_day90'] = df['id'].map(lambda x: best_90[x][1])
+df['likes_day30'] = df['id'].map(lambda x: best_30[x][2])
+df['likes_day90'] = df['id'].map(lambda x: best_90[x][2])
 
 # Drop models that didn't have data for both day-30 and day-90
-df_joined = df.dropna(subset=['downloads_day30', 'downloads_day90'])
+df_joined = df.dropna(subset=['downloads_day30', 'downloads_day90', 'likes_day30', 'likes_day90'])
 print(f"\nJoin Complete! Data retention: {len(df_joined)} / {len(df)} models have both day30 and day90 values.")
 
 print("\n4. Building trajectory labels...")

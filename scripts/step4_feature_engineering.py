@@ -13,11 +13,51 @@ features['id'] = df['id'] # Keep ID for tracking and joining
 features['createdAt'] = df['createdAt'] # Keep createdAt to split data by time later
 
 # 1. Early adoption signals
-print("Processing early adoption signals...")
-# We use downloads_day30 as an early signal and log-transform it because downloads follow a power-law distribution
+print("Processing early adoption signals (downloads & likes)...")
+# We log-transform downloads and likes because they follow a power-law distribution
 features['log_downloads_day30'] = np.log1p(df['downloads_day30'])
+features['log_likes_day30'] = np.log1p(df['likes_day30'])
 
-# 2. Framework/Library
+# 2. Trending Score
+print("Processing trending score...")
+features['trending_score'] = df['trendingScore'].fillna(0.0)
+
+# 3. Model Formats (GGUF)
+print("Processing GGUF format flag...")
+features['is_gguf'] = df['gguf'].notna().astype(int)
+
+# 4. Community/Context tags (arXiv, Merges, Alignment)
+print("Processing tag-based features (arXiv, merges, instruct-tuning)...")
+def has_arxiv_link(tags):
+    if not isinstance(tags, (list, np.ndarray)):
+        return 0
+    return int(any('arxiv:' in str(t).lower() for t in tags))
+
+def is_model_merge(tags):
+    if not isinstance(tags, (list, np.ndarray)):
+        return 0
+    return int(any('merge' in str(t).lower() for t in tags))
+
+def is_aligned(tags):
+    if not isinstance(tags, (list, np.ndarray)):
+        return 0
+    alignment_keywords = ['instruct', 'chat', 'dpo', 'rlhf', 'sft']
+    return int(any(any(kw in str(t).lower() for kw in alignment_keywords) for t in tags))
+
+features['has_arxiv'] = df['tags'].apply(has_arxiv_link)
+features['is_merge'] = df['tags'].apply(is_model_merge)
+features['is_instruction_tuned'] = df['tags'].apply(is_aligned)
+
+# 5. Author Reputation (Top 20 Authors)
+print("Processing author reputation...")
+df['author_name'] = df['id'].apply(lambda x: x.split('/')[0] if '/' in str(x) else 'individual')
+top_authors = df['author_name'].value_counts().nlargest(20).index.tolist()
+features['author'] = df['author_name'].apply(lambda x: x if x in top_authors else 'other')
+author_dummies = pd.get_dummies(features['author'], prefix='auth')
+features = pd.concat([features, author_dummies], axis=1)
+features.drop('author', axis=1, inplace=True)
+
+# 6. Framework/Library
 print("Processing library_name...")
 # Get the top 5 most common libraries, and group everything else as 'other'
 top_libs = df['library_name'].value_counts().nlargest(5).index.tolist()
@@ -27,12 +67,12 @@ library_dummies = pd.get_dummies(features['library_name'], prefix='lib')
 features = pd.concat([features, library_dummies], axis=1) # Add dummies to feature set
 features.drop('library_name', axis=1, inplace=True) # Drop original text column
 
-# 3. Fine-tune lineage (baseModels)
+# 7. Fine-tune lineage (baseModels)
 print("Processing baseModels...")
 # Binary feature: 1 if the model has a base model (it's a finetune), 0 otherwise
 features['is_finetune'] = df['baseModels'].notna().astype(int)
 
-# 4. License Type & Documentation Completeness
+# 8. License Type & Documentation Completeness
 print("Processing cardData (License and Documentation Completeness)...")
 def extract_card_features(card_data_str):
     if pd.isna(card_data_str): # Handle missing metadata
@@ -63,7 +103,7 @@ license_dummies = pd.get_dummies(features['license'], prefix='lic')
 features = pd.concat([features, license_dummies], axis=1)
 features.drop('license', axis=1, inplace=True) # Drop original text column
 
-# 5. Siblings (Files in repo)
+# 9. Siblings (Files in repo)
 print("Processing siblings (Repo size/files)...")
 def extract_siblings_count(siblings_val):
     try:
@@ -79,7 +119,7 @@ def extract_siblings_count(siblings_val):
 
 features['num_repo_files'] = df['siblings'].apply(extract_siblings_count)
 
-# 6. Model size (Parameters)
+# 10. Model size (Parameters)
 print("Processing model size (safetensors)...")
 def extract_model_size(safetensors_val):
     if pd.isna(safetensors_val): # Handle missing model size data
